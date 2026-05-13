@@ -1,0 +1,49 @@
+QUICK START - Smart Study Duration Recorder
+=====================================
+
+✅ STEP 1: Double-Click run-server.bat
+────────────────────────────────────
+1. Go to: C:\Users\xxxbl\Desktop\project.send
+2. Find and double-click: run-server.bat
+3. A black window will appear
+4. Wait for this message to appear:
+   "[SERVER] Listening on http://localhost:3000"
+   "[SERVER] Open your browser now!"
+
+✅ STEP 2: Open Browser
+────────────────────────────────────
+1. Open any browser (Chrome, Edge, Firefox, etc.)
+2. Type in address bar: http://localhost:3000
+3. Press Enter
+
+PHONE / OTHER DEVICE:
+1. Make sure your phone is on the same Wi-Fi as this computer
+2. Open: http://192.168.29.137:3000
+3. If it does not open, allow server.exe through Windows Firewall
+
+✅ STEP 3: Use the App
+────────────────────────────────────
+1. Type a subject (e.g., "Math")
+2. Click GREEN "Start" button
+3. Timer will count up
+4. Click "Pause" to pause
+5. Click the circular button to reset and save
+
+That's it! 🎉
+
+────────────────────────────────────
+TROUBLESHOOTING:
+
+❌ "Cannot find index.html"
+   → Make sure index.html is in the project.send folder
+
+❌ Port 3000 already in use
+   → Close other programs using port 3000
+   → Or edit server_simple.cpp, change #define PORT 3000 to 8000
+
+❌ Server crashes
+   → Close the window
+   → Try again
+
+✅ All working?
+   → Start studying! 📚✨

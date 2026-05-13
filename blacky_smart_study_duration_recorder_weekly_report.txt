@@ -1,0 +1,11 @@
+========== WEEKLY PROGRESS REPORT ==========
+Student: muhammad haji khamis
+
+No.  Day        Duration     Change       Trend
+-------------------------------------------------------
+1    Saturday   00:00:09     ---          First session
+2    Saturday   00:00:13     +00:00:04    INCREASED
+3    Saturday   00:00:13     No change    SAME
+-------------------------------------------------------
+Overall: Your study time INCREASED from first to last session! Great work!
+==============================================

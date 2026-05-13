@@ -1,0 +1,13 @@
+========== SMART STUDY DURATION RECORDER ==========
+Student: muhammad haji khamis
+
+No.  Day        Date         Start      End        Duration     Status
+-------------------------------------------------------------------------
+1    Saturday   09/05/2026   22:49:11   22:49:21   00:00:09     BELOW MIN!
+2    Saturday   09/05/2026   23:00:44   23:00:58   00:00:13     BELOW MIN!
+3    Saturday   09/05/2026   23:02:15   23:02:28   00:00:13     BELOW MIN!
+-------------------------------------------------------------------------
+Total sessions   : 3 / 9999
+Minimum required : 2 hours
+Maximum allowed  : 4 hours
+==============================================

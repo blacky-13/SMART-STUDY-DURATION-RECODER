@@ -1,0 +1,7 @@
+FIRSTNAME:muhammad
+MIDDLENAME:haji
+LASTNAME:khamis
+FULLNAME:muhammad haji khamis
+USERNAME:muhammad
+PASSWORD:bussayrah
+COUNT:0

@@ -1,0 +1,2046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Smart Study Duration Recorder</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0b0e14;
+    --surface:   #111520;
+    --border:    rgba(255,255,255,0.07);
+    --green:     #00e5a0;
+    --green-dim: rgba(0,229,160,0.12);
+    --amber:     #fbbf24;
+    --red:       #ff5c5c;
+    --text:      #e8ecf2;
+    --muted:     #5a6478;
+    --ring:      rgba(0,229,160,0.25);
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow-x: hidden;
+    overflow-y: auto;
+    position: relative;
+    padding: 24px 0;
+  }
+
+  /* -- BACKGROUND -- */
+  .bg-grid {
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black, transparent);
+  }
+
+  .bg-glow {
+    position: fixed; inset: 0; z-index: 0;
+    background:
+      radial-gradient(ellipse 600px 400px at 30% 20%, rgba(0,229,160,0.04) 0%, transparent 70%),
+      radial-gradient(ellipse 500px 500px at 70% 80%, rgba(99,102,241,0.06) 0%, transparent 70%);
+  }
+
+  /* -- LAYOUT -- */
+  .app {
+    position: relative; z-index: 2;
+    width: 100%;
+    max-width: 520px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  /* -- HEADER -- */
+  .header {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .logo-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--green-dim);
+    border: 1px solid rgba(0,229,160,0.2);
+    padding: 5px 14px;
+    border-radius: 100px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--green);
+    margin-bottom: 6px;
+  }
+
+  .logo-dot {
+    width: 6px; height: 6px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%,100% { opacity: 1; transform: scale(1); }
+    50%      { opacity: 0.4; transform: scale(0.7); }
+  }
+
+  .header h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 32px;
+    font-weight: 400;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+
+  .header p {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 300;
+  }
+
+  /* -- CLOCK RING -- */
+  .clock-wrap {
+    position: relative;
+    width: 260px;
+    height: 260px;
+  }
+
+  .ring-svg {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    transform: rotate(-90deg);
+  }
+
+  .ring-track {
+    fill: none;
+    stroke: rgba(255,255,255,0.05);
+    stroke-width: 3;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--green);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 720;
+    stroke-dashoffset: 720;
+    transition: stroke-dashoffset 1s linear, stroke .4s;
+    filter: drop-shadow(0 0 6px var(--green));
+  }
+
+  .clock-face {
+    position: absolute;
+    inset: 16px;
+    background: var(--surface);
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    box-shadow:
+      inset 0 0 40px rgba(0,0,0,0.4),
+      0 0 0 1px rgba(255,255,255,0.04);
+  }
+
+  .time-display {
+    font-family: 'DM Mono', monospace;
+    font-size: 42px;
+    font-weight: 400;
+    letter-spacing: 2px;
+    color: var(--text);
+    transition: color .3s;
+    line-height: 1;
+  }
+
+  .time-label {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .clock-wrap.running .time-display { color: var(--green); }
+  .clock-wrap.running .ring-progress { stroke-dashoffset: 0; }
+
+  /* -- STATS ROW -- */
+  .stats-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .stat-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 10px;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-family: 'DM Mono', monospace;
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .stat-key {
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  .rules-row {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .8px;
+  }
+
+  .sound-settings {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    align-items: end;
+  }
+
+  .sound-settings.custom-open {
+    grid-template-columns: 1fr;
+  }
+
+  .sound-field label {
+    display: block;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .sound-field select,
+  .sound-field input {
+    width: 100%;
+    background: #0d111a;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    padding: 10px 12px;
+    outline: none;
+  }
+
+  .custom-sound-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .sound-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+
+  .sound-test {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+  }
+
+  .sound-test:hover { color: var(--green); border-color: rgba(0,229,160,0.28); }
+
+  .sound-note {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+
+  .menu-button {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+
+  .menu-lines {
+    width: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .menu-lines span {
+    display: block;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--green);
+  }
+
+  /* -- SUBJECT INPUT -- */
+  .subject-wrap {
+    width: 100%;
+    position: relative;
+  }
+
+  .subject-wrap label {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .subject-wrap input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+
+  .subject-wrap input:focus {
+    border-color: rgba(0,229,160,0.35);
+    box-shadow: 0 0 0 3px rgba(0,229,160,0.08);
+  }
+
+  .subject-wrap input::placeholder { color: var(--muted); }
+
+  .session-fields {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1.2fr .8fr .8fr 1fr;
+    gap: 8px;
+  }
+
+  .field label {
+    display: block;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 7px;
+  }
+
+  .field input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 11px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    outline: none;
+  }
+
+  .field input:focus {
+    border-color: rgba(0,229,160,0.35);
+    box-shadow: 0 0 0 3px rgba(0,229,160,0.08);
+  }
+
+  .history-panel {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .history-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .history-actions button {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #0d111a;
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    padding: 10px;
+    cursor: pointer;
+  }
+
+  .history-actions button:hover { border-color: rgba(0,229,160,0.28); color: var(--green); }
+
+  .report-output {
+    max-height: 260px;
+    overflow: auto;
+    background: #0d111a;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--text);
+    white-space: pre;
+  }
+
+  /* -- BUTTONS -- */
+  .controls {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 14px;
+    border: none;
+    border-radius: 14px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: transform .15s, box-shadow .15s, opacity .15s;
+    letter-spacing: .3px;
+  }
+
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+
+  .btn-start {
+    background: var(--green);
+    color: #0b0e14;
+    box-shadow: 0 4px 20px rgba(0,229,160,0.25);
+  }
+
+  .btn-start:hover:not(:disabled) {
+    box-shadow: 0 6px 28px rgba(0,229,160,0.4);
+    transform: translateY(-1px);
+  }
+
+  .btn-pause {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .btn-pause:hover:not(:disabled) {
+    border-color: rgba(255,255,255,0.15);
+    background: #161b27;
+  }
+
+  .btn-reset {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    max-width: 52px;
+    flex: 0 0 52px;
+    font-size: 18px;
+  }
+
+  .btn-reset:hover:not(:disabled) { color: var(--red); border-color: rgba(255,92,92,0.3); }
+
+  /* -- QUOTE -- */
+  .quote-box {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 20px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .quote-icon {
+    font-size: 20px;
+    line-height: 1;
+    flex-shrink: 0;
+    margin-top: 2px;
+    opacity: .6;
+  }
+
+  .quote-text {
+    font-family: 'DM Serif Display', serif;
+    font-style: italic;
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.55;
+    transition: opacity .5s;
+  }
+
+  /* -- SESSION LOG -- */
+  .log-section {
+    width: 100%;
+  }
+
+  .log-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .log-title {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .log-clear {
+    font-size: 11px;
+    color: var(--muted);
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    transition: color .2s;
+  }
+
+  .log-clear:hover { color: var(--red); }
+
+  .log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 130px;
+    overflow-y: auto;
+  }
+
+  .log-list::-webkit-scrollbar { width: 4px; }
+  .log-list::-webkit-scrollbar-track { background: transparent; }
+  .log-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .log-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    animation: fadeIn .3s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .log-subject { font-weight: 500; }
+  .log-dur { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--green); }
+  .log-time { font-size: 11px; color: var(--muted); }
+  .log-status { font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin-top: 3px; }
+  .log-status.good { color: var(--green); }
+  .log-status.low { color: var(--red); }
+  .log-status.max { color: var(--amber); }
+
+  .log-empty {
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
+    padding: 16px;
+  }
+
+  /* -- TOAST -- */
+  .toast {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: #1c2030;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 22px;
+    font-size: 13px;
+    color: var(--text);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    transition: transform .35s cubic-bezier(.34,1.56,.64,1);
+    z-index: 100;
+    white-space: nowrap;
+  }
+
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  .hidden { display: none !important; }
+
+  .auth-panel {
+    position: relative;
+    z-index: 2;
+    width: min(92vw, 420px);
+    background: rgba(17,21,32,0.92);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.38);
+  }
+
+  .auth-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 24px 0 20px;
+  }
+
+  .auth-tab {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    padding: 10px;
+    cursor: pointer;
+  }
+
+  .auth-tab.active {
+    background: var(--green-dim);
+    border-color: rgba(0,229,160,0.28);
+    color: var(--green);
+  }
+
+  .auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .auth-form input {
+    width: 100%;
+    background: #0d111a;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    padding: 13px 14px;
+    outline: none;
+  }
+
+  .password-wrap {
+    position: relative;
+  }
+
+  .password-wrap input {
+    padding-right: 72px;
+  }
+
+  .password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    padding: 6px 9px;
+    cursor: pointer;
+  }
+
+  .password-toggle:hover {
+    color: var(--green);
+    border-color: rgba(0,229,160,0.28);
+  }
+
+  .auth-form input:focus {
+    border-color: rgba(0,229,160,0.35);
+    box-shadow: 0 0 0 3px rgba(0,229,160,0.08);
+  }
+
+  .auth-submit {
+    border: 0;
+    border-radius: 10px;
+    background: var(--green);
+    color: #0b0e14;
+    font: inherit;
+    font-weight: 600;
+    padding: 13px 16px;
+    cursor: pointer;
+    margin-top: 4px;
+  }
+
+  .auth-message {
+    min-height: 18px;
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .auth-message.error { color: var(--red); }
+  .auth-message.success { color: var(--green); }
+
+  .user-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(17,21,32,0.76);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+
+  .user-name {
+    min-width: 0;
+    font-size: 13px;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .logout-btn {
+    flex: 0 0 auto;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    padding: 8px 10px;
+    cursor: pointer;
+  }
+
+  .logout-btn:hover { color: var(--red); border-color: rgba(255,92,92,0.32); }
+
+  @media (max-height: 760px) {
+    body { justify-content: flex-start; }
+    .clock-wrap { width: 220px; height: 220px; }
+    .time-display { font-size: 34px; }
+    .app { gap: 14px; }
+  }
+
+  @media (max-width: 520px) {
+    .session-fields { grid-template-columns: 1fr 1fr; }
+    .history-actions { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+<div class="bg-glow"></div>
+
+<div class="auth-panel" id="authPanel">
+  <div class="header">
+    <div class="logo-pill"><div class="logo-dot"></div> Smart Study Duration Recorder</div>
+    <h1 id="authTitle">Login</h1>
+    <p>Sign in first to track your own study records.</p>
+  </div>
+
+  <div class="auth-tabs">
+    <button class="auth-tab active" id="loginTab" onclick="showAuthMode('login')">Login</button>
+    <button class="auth-tab" id="registerTab" onclick="showAuthMode('register')">Create account</button>
+  </div>
+
+  <form class="auth-form" id="authForm" onsubmit="handleAuth(event)">
+    <input id="firstNameInput" class="register-only hidden" type="text" placeholder="First name" maxlength="20"/>
+    <input id="middleNameInput" class="register-only hidden" type="text" placeholder="Middle name" maxlength="20"/>
+    <input id="lastNameInput" class="register-only hidden" type="text" placeholder="Last name" maxlength="20"/>
+    <input id="usernameInput" type="text" placeholder="Username" maxlength="20" autocomplete="username" required/>
+    <div class="password-wrap">
+      <input id="passwordInput" type="password" placeholder="Password" maxlength="20" autocomplete="current-password" required/>
+      <button class="password-toggle" id="passwordToggle" onclick="togglePassword()" type="button">Show</button>
+    </div>
+    <button class="auth-submit" id="authSubmit" type="submit">Login</button>
+  </form>
+
+  <div class="auth-message" id="authMessage"></div>
+</div>
+
+<div class="app hidden" id="app">
+
+  <div class="user-bar">
+    <div class="user-name" id="activeUser">Student</div>
+    <button class="logout-btn" onclick="logout()">Logout</button>
+  </div>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo-pill"><div class="logo-dot"></div> Smart Study Duration Recorder</div>
+    <h1>Study Duration</h1>
+    <p>Track your deep work, one session at a time.</p>
+  </div>
+
+  <!-- Clock -->
+  <div class="clock-wrap" id="clockWrap">
+    <svg class="ring-svg" viewBox="0 0 260 260">
+      <circle class="ring-track"    cx="130" cy="130" r="114.6"/>
+      <circle class="ring-progress" cx="130" cy="130" r="114.6" id="ringProgress"/>
+    </svg>
+    <div class="clock-face">
+      <div class="time-display" id="timeDisplay">00:00:00</div>
+      <div class="time-label" id="timeLabel">Ready</div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-row">
+    <div class="stat-box">
+      <div class="stat-val" id="statSessions">0</div>
+      <div class="stat-key">Sessions</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" id="statTotal">0m</div>
+      <div class="stat-key">Total Today</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" id="statBest">–</div>
+      <div class="stat-key">Best</div>
+    </div>
+  </div>
+
+  <div class="rules-row">
+    <span>Minimum: 2 hours</span>
+    <span>Maximum: 4 hours</span>
+  </div>
+
+  <button class="menu-button" onclick="toggleChoices()" type="button" aria-expanded="false" id="choicesButton">
+    <span>Sound choices</span>
+    <span class="menu-lines" aria-hidden="true"><span></span><span></span><span></span></span>
+  </button>
+
+  <div class="sound-settings hidden" id="choicesMenu">
+    <div class="sound-field">
+      <label for="soundChoice">Max Time Alarm</label>
+      <select id="soundChoice" onchange="saveSoundChoice()">
+        <option value="1">Simple - 3 calm beeps</option>
+        <option value="2">Escalating - gets faster</option>
+        <option value="3">Siren - slow warning</option>
+        <option value="4">TERRIFYING - rapid fire</option>
+        <option value="5">Bell - school ring</option>
+        <option value="6">Chime - soft finish</option>
+        <option value="7">Radar - pulse scan</option>
+        <option value="8">Victory - success tune</option>
+        <option value="9">Countdown - final alert</option>
+        <option value="10">Deep alarm - low tone</option>
+        <option value="custom">Custom sound file</option>
+      </select>
+    </div>
+    <div class="sound-actions">
+      <button class="sound-test" onclick="testSound()" type="button">Test</button>
+      <button class="sound-test hidden" onclick="downloadCustomSound()" type="button" id="downloadSoundBtn">Download</button>
+    </div>
+    <div class="custom-sound-grid hidden" id="customSoundPanel">
+      <div class="sound-field">
+        <label for="customSoundName">Sound name</label>
+        <input id="customSoundName" type="text" placeholder="e.g. My alarm" maxlength="40" oninput="saveCustomSoundName()"/>
+      </div>
+      <div class="sound-field">
+        <label for="customSoundFile">Audio file</label>
+        <input id="customSoundFile" type="file" accept="audio/*" onchange="handleCustomSoundFile(event)"/>
+      </div>
+    </div>
+    <div class="sound-note hidden" id="customSoundNote">Choose a small audio file. It will be remembered in this browser and saved to the project sounds folder when the server is running.</div>
+  </div>
+
+  <!-- Subject -->
+  <div class="subject-wrap">
+    <label for="subjectInput">Subject / Task</label>
+    <input id="subjectInput" type="text" placeholder="e.g. Calculus Chapter 3…" maxlength="40"/>
+  </div>
+
+  <div class="session-fields">
+    <div class="field">
+      <label for="dayInput">Day</label>
+      <input id="dayInput" type="text" placeholder="Monday" maxlength="10"/>
+    </div>
+    <div class="field">
+      <label for="dateInput">Date</label>
+      <input id="dateInput" type="number" min="1" max="31"/>
+    </div>
+    <div class="field">
+      <label for="monthInput">Month</label>
+      <input id="monthInput" type="number" min="1" max="12"/>
+    </div>
+    <div class="field">
+      <label for="yearInput">Year</label>
+      <input id="yearInput" type="number" min="2000" max="2100"/>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn btn-start" id="btnStart" onclick="handleStart()">▶ Start</button>
+    <button class="btn btn-pause" id="btnPause" onclick="handlePause()" disabled>⏸ Pause</button>
+    <button class="btn btn-reset" id="btnReset" onclick="handleReset()" title="Reset" disabled>⟲</button>
+  </div>
+
+  <button class="menu-button" onclick="toggleHistory()" type="button" aria-expanded="false" id="historyButton">
+    <span>Records and weekly report</span>
+    <span class="menu-lines" aria-hidden="true"><span></span><span></span><span></span></span>
+  </button>
+
+  <div class="history-panel hidden" id="historyPanel">
+    <div class="history-actions">
+      <button onclick="showRecordsTable()" type="button">Show records</button>
+      <button onclick="showWeeklyReport()" type="button">Weekly report</button>
+      <button onclick="downloadRecordsFile()" type="button">Save records file</button>
+      <button onclick="downloadWeeklyFile()" type="button">Save weekly file</button>
+    </div>
+    <div class="report-output" id="reportOutput">No report selected.</div>
+  </div>
+
+  <button class="menu-button" onclick="toggleOutput()" type="button" aria-expanded="false" id="outputButton">
+    <span>Server Output</span>
+    <span class="menu-lines" aria-hidden="true"><span></span><span></span><span></span></span>
+  </button>
+
+  <div class="history-panel hidden" id="outputPanel">
+    <div class="history-actions">
+      <button onclick="showServerOutput()" type="button">Server Output</button>
+      <button onclick="showTunnelOutput()" type="button">Tunnel Output</button>
+      <button onclick="showCloudflaredOutput()" type="button">Cloudflared Output</button>
+    </div>
+    <div class="report-output" id="outputDisplay">No output selected.</div>
+  </div>
+
+  <!-- Quote -->
+  <div class="quote-box">
+    <span class="quote-icon">"</span>
+    <div class="quote-text" id="quoteText">Loading…</div>
+  </div>
+
+  <!-- Backend Output -->
+  <div class="log-section">
+    <div class="log-header">
+      <span class="log-title">Backend Server Output</span>
+      <button class="log-clear" onclick="refreshOutput()">Refresh</button>
+    </div>
+    <div class="report-output" id="backendOutput">Loading server output...</div>
+  </div>
+
+  <!-- Log -->
+  <div class="log-section">
+    <div class="log-header">
+      <span class="log-title">Session Log</span>
+      <button class="log-clear" onclick="clearLog()">Clear all</button>
+    </div>
+    <div class="log-list" id="logList">
+      <div class="log-empty">No sessions yet. Start studying! 📚✨</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const QUOTES = [
+    "The secret of getting ahead is getting started.",
+    "It always seems impossible until it's done.",
+    "Focus is not about saying yes. It's about saying no.",
+    "Small daily improvements lead to stunning results.",
+    "You don't have to be great to start, but you have to start to be great.",
+    "Deep work is the superpower of the 21st century.",
+    "Discipline is choosing between what you want now and what you want most.",
+    "Every expert was once a beginner.",
+    "The best time to study was yesterday. The next best time is now.",
+    "Success is the sum of small efforts repeated day in and day out.",
+  ];
+
+  // State
+  let seconds = 0, interval = null, running = false, paused = false;
+  let totalToday = 0, sessions = 0, best = 0;
+  let logs = [];
+  let startTime = 0; // Unix seconds when timer started
+  let elapsedBeforePause = 0;
+  let authMode = 'login';
+  let currentUser = null;
+
+  const MIN_SECONDS = 2 * 60 * 60;
+  const MAX_SECONDS = 4 * 60 * 60;
+  const ACCOUNTS_KEY = 'focusflow.accounts';
+  const ACTIVE_USER_KEY = 'focusflow.activeUser';
+  const ACTIVE_ACCOUNT_KEY = 'focusflow.activeAccount';
+  const SOUND_CHOICE_KEY = 'focusflow.soundChoice';
+  const CUSTOM_SOUND_KEY = 'focusflow.customSound';
+  const MAX_CUSTOM_SOUND_BYTES = 1024 * 1024;
+  let audioContext = null;
+
+  function getAccounts() {
+    return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '{}');
+  }
+
+  function saveAccounts(accounts) {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+  }
+
+  function sessionKey(username) {
+    return `focusflow.sessions.${username}`;
+  }
+
+  function getUserSessions(username) {
+    return JSON.parse(localStorage.getItem(sessionKey(username)) || '[]');
+  }
+
+  function saveUserSessions(username, records) {
+    localStorage.setItem(sessionKey(username), JSON.stringify(records));
+  }
+
+  async function loadServerSessions(username) {
+    try {
+      const response = await fetch(`/api/user-sessions?username=${encodeURIComponent(username)}`);
+      const records = await response.json();
+      return Array.isArray(records) ? records : [];
+    } catch (e) {
+      console.error('failed to load shared sessions', e);
+      return null;
+    }
+  }
+
+  async function saveServerSessions(username, records) {
+    try {
+      await fetch('/api/user-sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          username,
+          content: JSON.stringify(records)
+        })
+      });
+    } catch (e) {
+      console.error('failed to save shared sessions', e);
+    }
+  }
+
+  // helper to talk to backend
+  async function loadSessions() {
+    if (!currentUser) return;
+    const localRecords = getUserSessions(currentUser.username);
+    const serverRecords = await loadServerSessions(currentUser.username);
+    let records = localRecords;
+
+    if (serverRecords && serverRecords.length > 0) {
+      records = serverRecords;
+      saveUserSessions(currentUser.username, records);
+    } else if (serverRecords && localRecords.length > 0) {
+      await saveServerSessions(currentUser.username, localRecords);
+    }
+
+    const today = new Date().toDateString();
+    logs = records;
+    sessions = records.length;
+    totalToday = records
+      .filter(r => r.dayKey === today)
+      .reduce((sum, r) => sum + Number(r.secs || 0), 0);
+    best = records.reduce((max, r) => Math.max(max, Number(r.secs || 0)), 0);
+    updateStats();
+    renderLog();
+    if (!historyPanel.classList.contains('hidden')) showRecordsTable();
+  }
+
+  async function sendSession(rec) {
+    if (!currentUser) return;
+    const records = getUserSessions(currentUser.username);
+    records.unshift(rec);
+    saveUserSessions(currentUser.username, records);
+    await saveServerSessions(currentUser.username, records);
+    await loadSessions();
+    autoSaveHistoryFiles();
+  }
+
+  // DOM
+  const app       = document.getElementById('app');
+  const authPanel = document.getElementById('authPanel');
+  const authTitle = document.getElementById('authTitle');
+  const loginTab  = document.getElementById('loginTab');
+  const registerTab = document.getElementById('registerTab');
+  const authSubmit = document.getElementById('authSubmit');
+  const authMessage = document.getElementById('authMessage');
+  const passwordInput = document.getElementById('passwordInput');
+  const passwordToggle = document.getElementById('passwordToggle');
+  const activeUser = document.getElementById('activeUser');
+  const display   = document.getElementById('timeDisplay');
+  const label     = document.getElementById('timeLabel');
+  const wrap      = document.getElementById('clockWrap');
+  const ring      = document.getElementById('ringProgress');
+  const btnStart  = document.getElementById('btnStart');
+  const btnPause  = document.getElementById('btnPause');
+  const btnReset  = document.getElementById('btnReset');
+  const subject   = document.getElementById('subjectInput');
+  const dayInput  = document.getElementById('dayInput');
+  const dateInput = document.getElementById('dateInput');
+  const monthInput = document.getElementById('monthInput');
+  const yearInput = document.getElementById('yearInput');
+  const quoteEl   = document.getElementById('quoteText');
+  const logList   = document.getElementById('logList');
+  const soundChoice = document.getElementById('soundChoice');
+  const customSoundPanel = document.getElementById('customSoundPanel');
+  const customSoundName = document.getElementById('customSoundName');
+  const customSoundFile = document.getElementById('customSoundFile');
+  const customSoundNote = document.getElementById('customSoundNote');
+  const downloadSoundBtn = document.getElementById('downloadSoundBtn');
+  const choicesButton = document.getElementById('choicesButton');
+  const choicesMenu = document.getElementById('choicesMenu');
+  const historyButton = document.getElementById('historyButton');
+  const historyPanel = document.getElementById('historyPanel');
+  const reportOutput = document.getElementById('reportOutput');
+  const outputButton = document.getElementById('outputButton');
+  const outputPanel = document.getElementById('outputPanel');
+  const outputDisplay = document.getElementById('outputDisplay');
+  const backendOutput = document.getElementById('backendOutput');
+
+  function showAuthMode(mode) {
+    authMode = mode;
+    const isRegister = mode === 'register';
+    authTitle.textContent = isRegister ? 'Create Account' : 'Login';
+    authSubmit.textContent = isRegister ? 'Create account' : 'Login';
+    loginTab.classList.toggle('active', !isRegister);
+    registerTab.classList.toggle('active', isRegister);
+    document.querySelectorAll('.register-only').forEach(el => {
+      el.classList.toggle('hidden', !isRegister);
+      el.required = isRegister;
+    });
+    authMessage.textContent = '';
+    authMessage.className = 'auth-message';
+  }
+
+  function setAuthMessage(message, type) {
+    authMessage.textContent = message;
+    authMessage.className = `auth-message ${type || ''}`.trim();
+  }
+
+  function cleanInput(id) {
+    return document.getElementById(id).value.trim();
+  }
+
+  function togglePassword() {
+    const showing = passwordInput.type === 'text';
+    passwordInput.type = showing ? 'password' : 'text';
+    passwordToggle.textContent = showing ? 'Show' : 'Hide';
+  }
+
+  async function sendAuthRequest(endpoint, data) {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(data)
+    });
+    return response.json();
+  }
+
+  async function migrateOldLocalAccount(username, password) {
+    const oldAccount = getAccounts()[username];
+    if (!oldAccount || oldAccount.password !== password) return null;
+
+    try {
+      const result = await sendAuthRequest('/api/register', {
+        username,
+        password,
+        fullName: oldAccount.fullName || username
+      });
+
+      if (result.ok) {
+        return { username: result.username, fullName: result.fullName || oldAccount.fullName || username };
+      }
+    } catch (e) {
+      console.error('old account could not be copied to server', e);
+    }
+
+    return {
+      username: oldAccount.username || username,
+      fullName: oldAccount.fullName || username
+    };
+  }
+
+  async function handleAuth(event) {
+    event.preventDefault();
+    const username = cleanInput('usernameInput');
+    const password = document.getElementById('passwordInput').value;
+    authSubmit.disabled = true;
+    authSubmit.textContent = authMode === 'register' ? 'Creating...' : 'Logging in...';
+
+    try {
+      if (authMode === 'register') {
+        const first = cleanInput('firstNameInput');
+        const middle = cleanInput('middleNameInput');
+        const last = cleanInput('lastNameInput');
+        const fullName = [first, middle, last].filter(Boolean).join(' ');
+        const result = await sendAuthRequest('/api/register', { username, password, fullName });
+        if (!result.ok) {
+          setAuthMessage(result.message || 'Could not create account.', 'error');
+          return;
+        }
+        loginAs({ username: result.username, fullName: result.fullName });
+        createEmptyRecordsFile({ username: result.username, fullName: result.fullName });
+        showToast('Account created and saved');
+        return;
+      }
+
+      const result = await sendAuthRequest('/api/login', { username, password });
+      if (!result.ok) {
+        const migratedAccount = await migrateOldLocalAccount(username, password);
+        if (migratedAccount) {
+          loginAs(migratedAccount);
+          showToast('Old account saved to shared login file');
+          return;
+        }
+        setAuthMessage(result.message || 'Wrong username or password.', 'error');
+        return;
+      }
+
+      loginAs({ username: result.username, fullName: result.fullName });
+    } catch (e) {
+      setAuthMessage('Server is not available. Start run-server.bat first.', 'error');
+    } finally {
+      authSubmit.disabled = false;
+      authSubmit.textContent = authMode === 'register' ? 'Create account' : 'Login';
+    }
+  }
+
+  function loginAs(account) {
+    currentUser = account;
+    localStorage.setItem(ACTIVE_USER_KEY, account.username);
+    localStorage.setItem(ACTIVE_ACCOUNT_KEY, JSON.stringify(account));
+    authPanel.classList.add('hidden');
+    app.classList.remove('hidden');
+    activeUser.textContent = `Logged in: ${account.fullName || account.username}`;
+    document.getElementById('authForm').reset();
+    setDefaultSessionDate();
+    loadSessions();
+  }
+
+  function logout() {
+    if (running || paused) handleReset();
+    currentUser = null;
+    localStorage.removeItem(ACTIVE_USER_KEY);
+    localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
+    app.classList.add('hidden');
+    authPanel.classList.remove('hidden');
+    showAuthMode('login');
+    display.textContent = '00:00:00';
+    label.textContent = 'Ready';
+  }
+
+  function restoreLogin() {
+    try {
+      const savedAccount = JSON.parse(localStorage.getItem(ACTIVE_ACCOUNT_KEY) || 'null');
+      if (savedAccount && savedAccount.username) {
+        loginAs(savedAccount);
+        return;
+      }
+    } catch (e) {}
+
+    const username = localStorage.getItem(ACTIVE_USER_KEY);
+    const account = username ? getAccounts()[username] : null;
+    if (account) loginAs(account);
+  }
+
+  function setDefaultSessionDate() {
+    const now = new Date();
+    dayInput.value = now.toLocaleDateString('en-US', { weekday: 'long' });
+    dateInput.value = now.getDate();
+    monthInput.value = now.getMonth() + 1;
+    yearInput.value = now.getFullYear();
+  }
+
+  // Ring circumference = 2π·114.6 ≈ 720
+  const CIRC = 2 * Math.PI * 114.6;
+  ring.style.strokeDasharray = CIRC;
+  ring.style.strokeDashoffset = CIRC;
+
+  function fmt(s){
+    const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), ss = s%60;
+    return [h,m,ss].map(v=>String(v).padStart(2,'0')).join(':');
+  }
+
+  function fmtMin(s) {
+    const h = Math.floor(s/3600), m = Math.floor((s%3600)/60);
+    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  }
+
+  function getStatus(secs) {
+    if (secs >= MAX_SECONDS) return 'MAX REACHED';
+    if (secs >= MIN_SECONDS) return 'GOOD';
+    return 'BELOW MIN!';
+  }
+
+  function getStatusClass(status) {
+    if (status === 'MAX REACHED') return 'max';
+    if (status === 'GOOD') return 'good';
+    return 'low';
+  }
+
+  function initAudio() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!audioContext) audioContext = new AudioCtx();
+    if (audioContext.state === 'suspended') audioContext.resume();
+    return audioContext;
+  }
+
+  function delay(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  async function beep(times, delayMs, frequency = 880) {
+    const ctx = initAudio();
+    if (!ctx) return;
+
+    for (let i = 0; i < times; i++) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.16, ctx.currentTime + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.13);
+      await delay(delayMs);
+    }
+  }
+
+  async function soundDanger() {
+    showToast('DANGER: You did NOT reach the minimum study time!');
+    for (let burst = 0; burst < 4; burst++) {
+      await beep(5, 120, 980);
+      await delay(250);
+    }
+  }
+
+  async function soundSimple() {
+    await beep(3, 600, 760);
+  }
+
+  async function soundEscalating() {
+    let wait = 700;
+    let freq = 620;
+    for (let round = 0; round < 4; round++) {
+      await beep(3, wait, freq);
+      wait -= 150;
+      freq += 120;
+      await delay(100);
+    }
+  }
+
+  async function soundSiren() {
+    const ctx = initAudio();
+    if (!ctx) return;
+
+    for (let i = 0; i < 6; i++) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(520, ctx.currentTime);
+      osc.frequency.linearRampToValueAtTime(980, ctx.currentTime + 0.45);
+      osc.frequency.linearRampToValueAtTime(520, ctx.currentTime + 0.9);
+      gain.gain.setValueAtTime(0.001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.9);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.9);
+      await delay(1250);
+    }
+  }
+
+  async function soundTerrifying() {
+    for (let burst = 0; burst < 5; burst++) {
+      await beep(8, 70, 1180);
+      await delay(120);
+    }
+    await beep(4, 900, 420);
+  }
+
+  async function soundBell() {
+    for (let i = 0; i < 4; i++) {
+      await beep(1, 120, 1046);
+      await beep(1, 240, 784);
+    }
+  }
+
+  async function soundChime() {
+    for (const freq of [523, 659, 784, 1046]) {
+      await beep(1, 360, freq);
+    }
+  }
+
+  async function soundRadar() {
+    for (let round = 0; round < 8; round++) {
+      await beep(1, 180, 440 + round * 55);
+    }
+  }
+
+  async function soundVictory() {
+    for (const freq of [523, 659, 784, 1046, 784, 1046]) {
+      await beep(1, 180, freq);
+    }
+  }
+
+  async function soundCountdown() {
+    for (const freq of [900, 800, 700, 600, 500]) {
+      await beep(1, 520, freq);
+    }
+    await beep(3, 120, 1100);
+  }
+
+  async function soundDeepAlarm() {
+    for (let i = 0; i < 6; i++) {
+      await beep(1, 420, i % 2 === 0 ? 220 : 330);
+    }
+  }
+
+  function getCustomSound() {
+    try {
+      return JSON.parse(localStorage.getItem(CUSTOM_SOUND_KEY) || 'null');
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setCustomSound(sound) {
+    localStorage.setItem(CUSTOM_SOUND_KEY, JSON.stringify(sound));
+    updateCustomSoundUi();
+  }
+
+  function cleanSoundFilename(name, fallback = 'custom-alarm') {
+    const trimmed = String(name || '').trim() || fallback;
+    const withoutExtension = trimmed.replace(/\.[^/.]+$/, '');
+    return withoutExtension.replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || fallback;
+  }
+
+  function customSoundExtension(sound) {
+    if (sound && sound.filename && sound.filename.includes('.')) {
+      const ext = sound.filename.split('.').pop().toLowerCase();
+      if (/^[a-z0-9]{2,5}$/.test(ext)) return ext;
+    }
+    if (sound && sound.type) {
+      if (sound.type.includes('mpeg')) return 'mp3';
+      if (sound.type.includes('wav')) return 'wav';
+      if (sound.type.includes('ogg')) return 'ogg';
+      if (sound.type.includes('webm')) return 'webm';
+      if (sound.type.includes('mp4')) return 'm4a';
+    }
+    return 'audio';
+  }
+
+  async function playCustomSound() {
+    const sound = getCustomSound();
+    if (!sound || !sound.dataUrl) {
+      showToast('Choose a custom sound file first.');
+      return;
+    }
+
+    const player = new Audio(sound.dataUrl);
+    player.volume = 1;
+    try {
+      await player.play();
+    } catch (e) {
+      showToast('Click Test again to allow audio playback.');
+    }
+  }
+
+  function playMaxSound(choice = soundChoice.value) {
+    if (choice === 'custom') return playCustomSound();
+    const selected = Number(choice);
+    if (selected === 2) return soundEscalating();
+    if (selected === 3) return soundSiren();
+    if (selected === 4) return soundTerrifying();
+    if (selected === 5) return soundBell();
+    if (selected === 6) return soundChime();
+    if (selected === 7) return soundRadar();
+    if (selected === 8) return soundVictory();
+    if (selected === 9) return soundCountdown();
+    if (selected === 10) return soundDeepAlarm();
+    return soundSimple();
+  }
+
+  function saveSoundChoice() {
+    localStorage.setItem(SOUND_CHOICE_KEY, soundChoice.value);
+    updateCustomSoundUi();
+    const names = {
+      1: 'Simple',
+      2: 'Escalating',
+      3: 'Siren',
+      4: 'TERRIFYING',
+      5: 'Bell',
+      6: 'Chime',
+      7: 'Radar',
+      8: 'Victory',
+      9: 'Countdown',
+      10: 'Deep alarm',
+      custom: 'Custom sound file'
+    };
+    showToast(`Alarm set to: ${names[soundChoice.value]}`);
+  }
+
+  function restoreSoundChoice() {
+    const saved = localStorage.getItem(SOUND_CHOICE_KEY);
+    soundChoice.value = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'custom'].includes(saved) ? saved : '1';
+    updateCustomSoundUi();
+  }
+
+  function updateCustomSoundUi() {
+    const usingCustom = soundChoice.value === 'custom';
+    const saved = getCustomSound();
+    choicesMenu.classList.toggle('custom-open', usingCustom);
+    customSoundPanel.classList.toggle('hidden', !usingCustom);
+    customSoundNote.classList.toggle('hidden', !usingCustom);
+    downloadSoundBtn.classList.toggle('hidden', !usingCustom || !saved);
+    if (customSoundName && saved) customSoundName.value = saved.label || cleanSoundFilename(saved.filename);
+  }
+
+  function saveCustomSoundName() {
+    const saved = getCustomSound();
+    if (!saved) return;
+    saved.label = customSoundName.value.trim();
+    setCustomSound(saved);
+  }
+
+  function handleCustomSoundFile(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('audio/')) {
+      showToast('Please choose an audio file.');
+      customSoundFile.value = '';
+      return;
+    }
+    if (file.size > MAX_CUSTOM_SOUND_BYTES) {
+      showToast('Use a sound under 1 MB.');
+      customSoundFile.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const saved = {
+        label: customSoundName.value.trim() || cleanSoundFilename(file.name),
+        filename: file.name,
+        type: file.type,
+        dataUrl: reader.result
+      };
+      setCustomSound(saved);
+      soundChoice.value = 'custom';
+      localStorage.setItem(SOUND_CHOICE_KEY, 'custom');
+      await saveCustomSoundToProject(saved);
+      showToast('Custom sound saved.');
+    };
+    reader.onerror = () => showToast('Could not read that sound file.');
+    reader.readAsDataURL(file);
+  }
+
+  async function saveCustomSoundToProject(sound) {
+    if (!sound || !sound.dataUrl) return;
+    try {
+      const base64 = String(sound.dataUrl).split(',')[1] || '';
+      await fetch('/api/save-sound', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          name: `${cleanSoundFilename(sound.label || sound.filename)}.${customSoundExtension(sound)}`,
+          data: base64
+        })
+      });
+    } catch (e) {
+      console.error('failed to save sound to project folder', e);
+    }
+  }
+
+  function downloadCustomSound() {
+    const sound = getCustomSound();
+    if (!sound || !sound.dataUrl) {
+      showToast('Choose a custom sound file first.');
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = sound.dataUrl;
+    link.download = `${cleanSoundFilename(sound.label || sound.filename)}.${customSoundExtension(sound)}`;
+    link.click();
+  }
+
+  function toggleChoices() {
+    const isHidden = choicesMenu.classList.toggle('hidden');
+    choicesButton.setAttribute('aria-expanded', String(!isHidden));
+  }
+
+  function toggleHistory() {
+    const isHidden = historyPanel.classList.toggle('hidden');
+    historyButton.setAttribute('aria-expanded', String(!isHidden));
+    if (!isHidden) showRecordsTable();
+  }
+
+  function toggleOutput() {
+    const isHidden = outputPanel.classList.toggle('hidden');
+    outputButton.setAttribute('aria-expanded', String(!isHidden));
+    if (!isHidden) showServerOutput();
+  }
+
+  function testSound() {
+    initAudio();
+    playMaxSound();
+  }
+
+  function tick() {
+    seconds = Math.floor(Date.now() / 1000) - startTime;
+    display.textContent = fmt(seconds);
+    const progress = Math.min(seconds / MAX_SECONDS, 1);
+    ring.style.strokeDashoffset = CIRC * (1 - progress);
+
+    if (seconds >= MAX_SECONDS) {
+      showToast('Maximum 4 hours reached. Session auto-stopped.');
+      handleReset(true);
+    }
+  }
+
+  function handleStart() {
+    if (!running) {
+      initAudio();
+      running = true; paused = false;
+      elapsedBeforePause = 0;
+      startTime = Math.floor(Date.now() / 1000);
+      interval = setInterval(tick, 1000);
+      wrap.classList.add('running');
+      label.textContent = 'Focusing…';
+      btnStart.textContent = '▶ Running';
+      btnStart.disabled = true;
+      btnPause.disabled = false;
+      btnReset.disabled = false;
+      subject.disabled = true;
+      dayInput.disabled = true;
+      dateInput.disabled = true;
+      monthInput.disabled = true;
+      yearInput.disabled = true;
+      cycleQuote();
+    }
+  }
+
+  function handlePause() {
+    if (running && !paused) {
+      paused = true; running = false;
+      elapsedBeforePause = seconds;
+      clearInterval(interval);
+      wrap.classList.remove('running');
+      label.textContent = 'Paused';
+      btnPause.textContent = '▶ Resume';
+      btnStart.disabled = true;
+    } else if (paused) {
+      paused = false; running = true;
+      startTime = Math.floor(Date.now() / 1000) - elapsedBeforePause;
+      interval = setInterval(tick, 1000);
+      wrap.classList.add('running');
+      label.textContent = 'Focusing…';
+      btnPause.textContent = '⏸ Pause';
+    }
+  }
+
+  function handleReset(autoStopped = false) {
+    if (seconds === 0) return;
+    clearInterval(interval);
+
+    // Save session using the same 2 hour minimum and 4 hour maximum as the C++ version.
+    if (seconds >= 0) {
+      const finishedSeconds = Math.min(seconds, MAX_SECONDS);
+      const status = getStatus(finishedSeconds);
+      const subj = subject.value.trim() || 'General Study';
+      const now = new Date();
+      const recordDay = dayInput.value.trim() || now.toLocaleDateString('en-US', { weekday: 'long' });
+      const recordDate = Number(dateInput.value) || now.getDate();
+      const recordMonth = Number(monthInput.value) || now.getMonth() + 1;
+      const recordYear = Number(yearInput.value) || now.getFullYear();
+      const rec = {
+        subj,
+        secs: finishedSeconds,
+        status,
+        autoStopped,
+        timeStr: now.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }),
+        dayKey: now.toDateString(),
+        day: recordDay,
+        date: recordDate,
+        month: recordMonth,
+        year: recordYear,
+        start: startTime,
+        end: Math.floor(Date.now() / 1000)
+      };
+      sendSession(rec);
+      if (status === 'BELOW MIN!') {
+        soundDanger();
+        showToast(`WARNING: Below minimum 2 hours - ${fmt(finishedSeconds)}`);
+      } else if (autoStopped) {
+        playMaxSound();
+        showToast(`MAX REACHED - saved ${fmt(finishedSeconds)}`);
+      } else {
+        showToast(`GOOD - saved ${fmt(finishedSeconds)}`);
+      }
+    }
+
+    // Reset
+    running = false; paused = false; seconds = 0; elapsedBeforePause = 0;
+    display.textContent = '00:00:00';
+    label.textContent = 'Ready';
+    wrap.classList.remove('running');
+    ring.style.strokeDashoffset = CIRC;
+    btnStart.textContent = '▶ Start';
+    btnStart.disabled = false;
+    btnPause.textContent = '⏸ Pause';
+    btnPause.disabled = true;
+    btnReset.disabled = true;
+    subject.disabled = false;
+    dayInput.disabled = false;
+    dateInput.disabled = false;
+    monthInput.disabled = false;
+    yearInput.disabled = false;
+    setDefaultSessionDate();
+  }
+
+  function updateStats() {
+    document.getElementById('statSessions').textContent = sessions;
+    document.getElementById('statTotal').textContent    = fmtMin(totalToday);
+    document.getElementById('statBest').textContent     = best > 0 ? fmtMin(best) : '–';
+  }
+
+  function addLog(subj, secs) {
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+    logs.unshift({ subj, secs, timeStr });
+    renderLog();
+  }
+
+  function renderLog() {
+    if (logs.length === 0) {
+      logList.innerHTML = '<div class="log-empty">No sessions yet. Start studying! 📚✨</div>';
+      return;
+    }
+    logList.innerHTML = logs.map(l => `
+      <div class="log-item">
+        <div>
+          <div class="log-subject">${escapeHtml(l.subj)}</div>
+          <div class="log-time">${escapeHtml(l.timeStr || '')}</div>
+          <div class="log-status ${getStatusClass(l.status || getStatus(l.secs))}">${escapeHtml(l.status || getStatus(l.secs))}</div>
+        </div>
+        <div class="log-dur">${fmt(l.secs)}</div>
+      </div>
+    `).join('');
+  }
+
+  function clearLog() {
+    logs = [];
+    if (currentUser) {
+      saveUserSessions(currentUser.username, logs);
+      saveServerSessions(currentUser.username, logs);
+    }
+    sessions = 0;
+    totalToday = 0;
+    best = 0;
+
+    updateStats();
+    renderLog();
+  }
+
+  function pad2(value) {
+    return String(value).padStart(2, '0');
+  }
+
+  function dateString(record) {
+    return `${pad2(record.date || 0)}/${pad2(record.month || 0)}/${record.year || ''}`;
+  }
+
+  function timeFromUnix(value) {
+    if (!value) return '--:--:--';
+    return new Date(Number(value) * 1000).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    });
+  }
+
+  function orderedRecords() {
+    return [...logs].reverse();
+  }
+
+  function showRecordsTable() {
+    if (!currentUser || logs.length === 0) {
+      reportOutput.textContent = 'No records yet!';
+      return;
+    }
+
+    const lines = [
+      '========== SMART STUDY DURATION RECORDER ==========',
+      `Student: ${currentUser.fullName || currentUser.username}`,
+      '',
+      'No.  Day        Date         Start      End        Duration     Status',
+      '-------------------------------------------------------------------------'
+    ];
+
+    orderedRecords().forEach((record, index) => {
+      const status = record.status || getStatus(record.secs);
+      lines.push(
+        `${String(index + 1).padEnd(4)} ${String(record.day || '').padEnd(10)} ${dateString(record).padEnd(12)} ${timeFromUnix(record.start).padEnd(10)} ${timeFromUnix(record.end).padEnd(10)} ${fmt(record.secs).padEnd(12)} ${status}`
+      );
+    });
+
+    lines.push('-------------------------------------------------------------------------');
+    lines.push(`Total sessions   : ${logs.length} / 9999`);
+    lines.push('Minimum required : 2 hours');
+    lines.push('Maximum allowed  : 4 hours');
+    lines.push('==============================================');
+    reportOutput.textContent = lines.join('\n');
+  }
+
+  function showWeeklyReport() {
+    if (!currentUser || logs.length === 0) {
+      reportOutput.textContent = 'No records to generate a weekly report!';
+      return;
+    }
+
+    const records = orderedRecords();
+    const lines = [
+      '========== WEEKLY PROGRESS REPORT ==========',
+      `Student: ${currentUser.fullName || currentUser.username}`,
+      '',
+      'No.  Day        Duration     Change       Trend',
+      '-------------------------------------------------------'
+    ];
+
+    records.forEach((record, index) => {
+      let change = '---';
+      let trend = 'First session';
+      if (index > 0) {
+        const diff = Number(record.secs || 0) - Number(records[index - 1].secs || 0);
+        const sign = diff > 0 ? '+' : diff < 0 ? '-' : '';
+        change = diff === 0 ? 'No change' : `${sign}${fmt(Math.abs(diff))}`;
+        trend = diff > 0 ? 'INCREASED' : diff < 0 ? 'DECREASED' : 'SAME';
+      }
+
+      lines.push(
+        `${String(index + 1).padEnd(4)} ${String(record.day || '').padEnd(10)} ${fmt(record.secs).padEnd(12)} ${change.padEnd(12)} ${trend}`
+      );
+    });
+
+    lines.push('-------------------------------------------------------');
+    if (records.length >= 2) {
+      const overall = Number(records[records.length - 1].secs || 0) - Number(records[0].secs || 0);
+      if (overall > 0) lines.push('Overall: Your study time INCREASED from first to last session! Great work!');
+      else if (overall < 0) lines.push('Overall: Your study time DECREASED from first to last session. Try harder!');
+      else lines.push('Overall: Your study time stayed the same.');
+    }
+    lines.push('==============================================');
+    reportOutput.textContent = lines.join('\n');
+  }
+
+  function downloadText(filename, text) {
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function saveFileToProject(kind, text) {
+    if (!currentUser) return;
+    try {
+      await fetch('/api/save-file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          username: currentUser.username,
+          kind,
+          content: text
+        })
+      });
+    } catch (e) {
+      console.error('failed to save file to project folder', e);
+    }
+  }
+
+  function downloadRecordsFile() {
+    showRecordsTable();
+    if (!currentUser) return;
+    downloadText(`${currentUser.username}_smart_study_duration_recorder_records.txt`, reportOutput.textContent);
+    saveFileToProject('records', reportOutput.textContent);
+  }
+
+  function downloadWeeklyFile() {
+    showWeeklyReport();
+    if (!currentUser) return;
+    downloadText(`${currentUser.username}_smart_study_duration_recorder_weekly_report.txt`, reportOutput.textContent);
+    saveFileToProject('weekly', reportOutput.textContent);
+  }
+
+  function autoSaveHistoryFiles() {
+    if (!currentUser || logs.length === 0) return;
+    showRecordsTable();
+    const recordsText = reportOutput.textContent;
+    downloadText(`${currentUser.username}_smart_study_duration_recorder_records.txt`, recordsText);
+    saveFileToProject('records', recordsText);
+    showWeeklyReport();
+    const weeklyText = reportOutput.textContent;
+    downloadText(`${currentUser.username}_smart_study_duration_recorder_weekly_report.txt`, weeklyText);
+    saveFileToProject('weekly', weeklyText);
+    showToast('History files saved automatically');
+  }
+
+  function createEmptyRecordsFile(account) {
+    const previousUser = currentUser;
+    currentUser = account;
+    const lines = [
+      '========== SMART STUDY DURATION RECORDER ==========',
+      `Student: ${account.fullName || account.username}`,
+      '',
+      'No records yet!',
+      'Total sessions   : 0 / 9999',
+      'Minimum required : 2 hours',
+      'Maximum allowed  : 4 hours',
+      '=============================================='
+    ];
+    saveFileToProject('records', lines.join('\n'));
+    currentUser = previousUser;
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#039;');
+  }
+
+  function cycleQuote() {
+    const q = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+    quoteEl.style.opacity = 0;
+    setTimeout(() => { quoteEl.textContent = q; quoteEl.style.opacity = 1; }, 300);
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2800);
+  }
+
+  function showServerOutput() {
+    fetch('/api/outputs')
+      .then(response => response.json())
+      .then(data => {
+        const output = data.server.stdout + '\n\nSTDERR:\n' + data.server.stderr;
+        document.getElementById('outputDisplay').textContent = output;
+      })
+      .catch(err => {
+        document.getElementById('outputDisplay').textContent = 'Error loading output: ' + err.message;
+      });
+  }
+
+  function showTunnelOutput() {
+    fetch('/api/outputs')
+      .then(response => response.json())
+      .then(data => {
+        const output = data.tunnel.stdout + '\n\nSTDERR:\n' + data.tunnel.stderr;
+        document.getElementById('outputDisplay').textContent = output;
+      })
+      .catch(err => {
+        document.getElementById('outputDisplay').textContent = 'Error loading output: ' + err.message;
+      });
+  }
+
+  function showCloudflaredOutput() {
+    fetch('/api/outputs')
+      .then(response => response.json())
+      .then(data => {
+        const output = data.cloudflared.stdout + '\n\nSTDERR:\n' + data.cloudflared.stderr;
+        document.getElementById('outputDisplay').textContent = output;
+      })
+      .catch(err => {
+        document.getElementById('outputDisplay').textContent = 'Error loading output: ' + err.message;
+      });
+  }
+
+  function loadBackendOutput() {
+    fetch('/api/outputs')
+      .then(response => response.json())
+      .then(data => {
+        let output = '=== SERVER OUTPUT ===\n' + data.server.stdout;
+        if (data.server.stderr.trim()) output += '\n\nSTDERR:\n' + data.server.stderr;
+        output += '\n\n=== TUNNEL OUTPUT ===\n' + data.tunnel.stdout;
+        if (data.tunnel.stderr.trim()) output += '\n\nSTDERR:\n' + data.tunnel.stderr;
+        output += '\n\n=== CLOUDFLARED OUTPUT ===\n' + data.cloudflared.stdout;
+        if (data.cloudflared.stderr.trim()) output += '\n\nSTDERR:\n' + data.cloudflared.stderr;
+        backendOutput.textContent = output;
+      })
+      .catch(err => {
+        backendOutput.textContent = 'Error loading backend output: ' + err.message;
+      });
+  }
+
+  function refreshOutput() {
+    loadBackendOutput();
+  }
+
+  // Init
+  showAuthMode('login');
+  restoreSoundChoice();
+  setDefaultSessionDate();
+  cycleQuote();
+  setInterval(cycleQuote, 30000);
+  restoreLogin();
+  loadBackendOutput();
+</script>
+</body>
+</html>
